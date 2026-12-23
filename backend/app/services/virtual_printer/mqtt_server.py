@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from backend.app.services.virtual_printer._debug import append_event, dump_wire
+from backend.app.services.virtual_printer.tls_trust import tls_handler
 
 if TYPE_CHECKING:
     from backend.app.services.virtual_printer.mqtt_bridge import MQTTBridge
@@ -86,6 +87,7 @@ MODEL_PRODUCT_NAMES = {
     "O1C2": "H2C",
     "O1S": "H2S",
     "N10": "H3C",
+    "N11": "P3C",
 }
 
 
@@ -236,11 +238,12 @@ class SimpleMQTTServer:
                 except Exception as e:
                     logger.error("MQTT connection handler error: %s", e)
 
+            # The handshake runs in tls_handler, not in start_server, so a
+            # slicer refusing the certificate is seen and logged (#4030).
             self._server = await asyncio.start_server(
-                connection_handler,
+                tls_handler(ssl_context, connection_handler, self.bind_address, f"{self._log_prefix}MQTT"),
                 self.bind_address,
                 self.port,
-                ssl=ssl_context,
             )
             self.ready.set()
 
@@ -254,13 +257,13 @@ class SimpleMQTTServer:
 
         except OSError as e:
             if e.errno == 98:  # Address already in use
-                logger.error("MQTT port %s is already in use", self.port)
+                logger.error("[%s] MQTT port %s is already in use", self.vp_name, self.port)
             else:
-                logger.error("MQTT server error: %s", e)
+                logger.error("[%s] MQTT server error: %s", self.vp_name, e)
         except asyncio.CancelledError:
             logger.debug("MQTT server task cancelled")
         except Exception as e:
-            logger.error("MQTT server error: %s", e)
+            logger.error("[%s] MQTT server error: %s", self.vp_name, e)
         finally:
             await self.stop()
 

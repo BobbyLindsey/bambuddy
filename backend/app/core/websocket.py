@@ -293,6 +293,29 @@ class ConnectionManager:
             }
         )
 
+    async def send_printer_plates_changed(
+        self, printer_id: int, plates_remaining: int | None, plate_capacity: int | None
+    ):
+        """Tell clients a printer's plate changer count changed (#3575)."""
+        await self.broadcast(
+            {
+                "type": "printer_plates_changed",
+                "printer_id": printer_id,
+                "data": {"plates_remaining": plates_remaining, "plate_capacity": plate_capacity},
+            }
+        )
+
+    async def send_printer_address_seen(self, printer_id: int, ip_address: str, *, updated: bool):
+        """Tell clients an offline printer was heard from another address (#3598),
+        and whether Bambuddy already moved it there."""
+        await self.broadcast(
+            {
+                "type": "printer_address_seen",
+                "printer_id": printer_id,
+                "data": {"ip_address": ip_address, "updated": updated},
+            }
+        )
+
     async def send_print_start(self, printer_id: int, data: dict):
         """Notify clients that a print has started."""
         await self.broadcast(

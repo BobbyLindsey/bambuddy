@@ -73,11 +73,15 @@ def _entries(printer_id: int) -> dict[str, tuple]:
         "_first_layer_notified": (printer_id, True),
         "_unauthorized_print_kill_sent": (printer_id, None),
         "_kill_switch_notification_tasks": (printer_id, _sleeper()),
+        "_empty_subtask_id_since": (printer_id, 1.0),
         "_notified_hms_errors": (printer_id, {"0300_0001": 1.0}),
         "_hms_print_state": (printer_id, "RUNNING"),
         "_hms_forget_when_gone": (printer_id, {"0300_0001"}),
         "_timelapse_baselines": (printer_id, {"video.mp4"}),
         "_timelapse_baselines_unread": (printer_id, None),
+        "_timelapse_baseline_sizes": (printer_id, {"video.avi": 1024}),
+        "_missing_timelapse_dirs": (printer_id, {"/record"}),
+        "_timelapse_listing_locks": (printer_id, object()),
         "_bed_cool_waiters": (printer_id, {"threshold": 35.0, "filename": "cube", "registered_at": 1.0}),
         "_user_stopped_printers": (printer_id, None),
         "_kill_switch_stopped": (printer_id, None),
@@ -90,6 +94,8 @@ def _entries(printer_id: int) -> dict[str, tuple]:
         "_runtime_seen_connected": (printer_id, None),
         "_fallback_3mf_retry_tasks": (printer_id, _sleeper()),
         "_connection_watchdog_last_attempt": (printer_id, 1.0),
+        "_user_stop_sent_at": (printer_id, 1.0),
+        "_connection_watchdog_port_closed_noted": (printer_id, None),
         "_ams_index_only_logged": ((printer_id, 0), None),
         "_ams_alarm_cooldown": (f"{printer_id}:0:humidity", None),
     }
@@ -188,6 +194,12 @@ async def test_forget_printer_clears_the_services():
     from backend.app.services.printer_file_cache import printer_file_cache
 
     printer_file_cache._keep((GONE, "/cache/a.3mf"), b"3mf")
+    from datetime import datetime, timezone
+
+    from backend.app.services.printer_address_watch import AddressSighting, printer_address_watch
+
+    printer_address_watch._sightings[GONE] = AddressSighting("192.168.1.50", datetime.now(timezone.utc))
+    printer_address_watch._dismissed[GONE] = "192.168.1.51"
 
     await main.forget_printer(GONE)
 
@@ -207,6 +219,8 @@ async def test_forget_printer_clears_the_services():
     assert GONE not in camera._stream_start_times
     assert GONE not in camera._active_external_streams
     assert GONE not in camera._external_live_readers
+    assert printer_address_watch.get_sighting(GONE) is None
+    assert GONE not in printer_address_watch._dismissed
     assert GONE not in printers._cover_cache
     assert GONE not in printers._cover_404_cache
     assert not [key for key in printer_file_cache._entries if key[0] == GONE]
@@ -284,6 +298,22 @@ async def test_the_scheduler_and_live_activities_forget_it():
         assert GONE not in getattr(notify_live_activities, attr), attr
     # Its tiles are ended at once (the printer is gone), before a new one takes the id.
     assert notify_live_activities._wake.is_set()
+
+
+async def test_its_own_plate_clear_setting_goes():
+    """The printer's override of "Require plate-clear confirmation" (#2860)
+    is cached by id; the printer's neighbour keeps its own."""
+    from backend.app.services import plate_clear
+
+    plate_clear.set_override(GONE, False)
+    plate_clear.set_override(KEPT, False)
+    try:
+        await main.forget_printer(GONE)
+
+        assert plate_clear.applies(GONE, True) is True
+        assert plate_clear.applies(KEPT, True) is False
+    finally:
+        plate_clear.load_overrides({})
 
 
 @pytest.mark.parametrize("ml_fails", [False, True])

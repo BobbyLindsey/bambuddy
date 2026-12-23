@@ -1,5 +1,7 @@
-# Build frontend
-FROM node:22-bookworm-slim AS frontend-builder
+# Build frontend. Its output is plain JS/CSS, the same on every architecture,
+# so it is built natively on the build host: under QEMU emulation the arm64
+# vite build ran for hours or hung.
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS frontend-builder
 
 WORKDIR /app/frontend
 
@@ -102,6 +104,10 @@ ENV PYTHONUNBUFFERED=1
 ENV DATA_DIR=/app/data
 ENV LOG_DIR=/app/logs
 ENV PORT=8000
+# glibc gives each thread that allocates its own 64 MB arena (up to 8 per
+# CPU) and rarely returns freed memory from them, so a long-running
+# Bambuddy grew by tens of MiB a day (#3834). Two arenas keep it flat.
+ENV MALLOC_ARENA_MAX=2
 # Provide a local username + home for tools that call getpass.getuser() /
 # os.path.expanduser() under arbitrary PUIDs. With `user: "1001:1001"` the
 # stock python:3.13-slim image has no /etc/passwd entry for that UID, so

@@ -114,6 +114,8 @@ class NotificationProvider(Base):
     # Bambuddy has stopped acting, which nothing else in the UI would say.
     on_ams_drying_suspended: Mapped[bool | None] = mapped_column(Boolean, default=True, server_default=true())
 
+    on_ams_drying_complete: Mapped[bool | None] = mapped_column(Boolean, default=False, server_default=false())
+
     # Event triggers - AMS-HT environmental alarms (single slot heated AMS)
     on_ams_ht_humidity_high: Mapped[bool | None] = mapped_column(
         Boolean, default=False
@@ -142,6 +144,9 @@ class NotificationProvider(Base):
     on_plate_clear_required: Mapped[bool | None] = mapped_column(
         Boolean, default=False, server_default=false()
     )  # Print ended, queue gated until plate is confirmed clear
+    # Plate changer used its last plate, queue skips the printer (#3575). On by
+    # default: it only fires for printers with a capacity set.
+    on_plate_changer_empty: Mapped[bool | None] = mapped_column(Boolean, default=True, server_default=true())
 
     # Print asked for an outcome verdict (#1898). Defaults ON: it only ever
     # fires for prints where the user opted in per-job, so the provider-level
@@ -162,6 +167,9 @@ class NotificationProvider(Base):
     # A pause the slicer put into the print is coming up (#2984). Off by
     # default: nothing new arrives on upgrade.
     on_print_pause_upcoming: Mapped[bool | None] = mapped_column(Boolean, default=False, server_default=false())
+    # The print paused on purpose: a pause in the file or the user (#2986).
+    # These were sent as printer errors. Off by default.
+    on_print_paused: Mapped[bool | None] = mapped_column(Boolean, default=False, server_default=false())
     # Messages another application sends through Bambuddy (POST /notifications/app-message),
     # e.g. Bambuddy Orders' "an order needs you". Off by default: nothing new arrives on upgrade.
     on_app_message: Mapped[bool | None] = mapped_column(Boolean, default=False, server_default=false())
@@ -188,6 +196,9 @@ class NotificationProvider(Base):
     )  # Job skipped (previous print failed)
     on_queue_job_failed: Mapped[bool | None] = mapped_column(Boolean, default=True)  # Job failed to start
     on_queue_completed: Mapped[bool | None] = mapped_column(Boolean, default=False)  # All pending jobs finished
+    # A queued job waits for a forced colour with none left in the inventory (#3590).
+    # Off by default: nothing new arrives on upgrade; on_queue_job_waiting carries the text.
+    on_filament_out_of_stock: Mapped[bool | None] = mapped_column(Boolean, default=False, server_default=false())
 
     # Quiet hours (do not disturb)
     quiet_hours_enabled: Mapped[bool | None] = mapped_column(Boolean, default=False)
